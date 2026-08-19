@@ -9,7 +9,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout Source Code
+      - name: Checkout Code
         uses: actions/checkout@v4
 
       - name: Set up JDK 17
@@ -18,24 +18,35 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
-      - name: Setup Android SDK & Accept Licenses
+      - name: Setup Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Install Android Build-Tools & Platforms
+      - name: Locate Project & Build APK
         run: |
+          # Android SDK licenses
           yes | sdkmanager --licenses || true
-          sdkmanager "platforms;android-34" "build-tools;34.0.0"
 
-      - name: Generate Gradle Wrapper
-        run: |
-          gradle wrapper --gradle-version 8.6
+          # Find where settings.gradle / settings.gradle.kts is located
+          SETTINGS_PATH=$(find . -maxdepth 3 -name "settings.gradle*" | head -n 1)
+          if [ -n "$SETTINGS_PATH" ]; then
+            ROOT_DIR=$(dirname "$SETTINGS_PATH")
+            cd "$ROOT_DIR"
+          fi
+
+          echo "Current working directory: $(pwd)"
+          ls -la
+
+          # Use installed wrapper or generate Gradle 8.6 wrapper
+          if [ ! -f "./gradlew" ]; then
+            gradle wrapper --gradle-version 8.6 --distribution-type bin
+          fi
+
           chmod +x gradlew
-
-      - name: Build Debug APK
-        run: ./gradlew assembleDebug --no-daemon --stacktrace
+          ./gradlew assembleDebug --no-daemon --no-configuration-cache
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: SpinWheel-App-Debug
-          path: app/build/outputs/apk/debug/*.apk
+          name: SpinWheel-APK
+          path: "**/build/outputs/apk/debug/*.apk"
+          if-no-files-found: error
